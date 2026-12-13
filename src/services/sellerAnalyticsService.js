@@ -46,7 +46,7 @@ async function fetchTelemetryRows(forceRefresh = false) {
       allRows = allRows.concat(data);
       if (data.length < pageSize) break;
       page++;
-      if (page > 20) break;
+      if (page > 2) break;
     }
 
     cachedAllLogs = allRows;
@@ -56,6 +56,16 @@ async function fetchTelemetryRows(forceRefresh = false) {
     console.error('[FragDashboard] Error loading telemetry:', err);
     return cachedAllLogs || [];
   }
+}
+
+export async function fetchWardrobeDashboardStats(sinceIso = null) {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('get_wardrobe_dashboard_stats', { since_ts: sinceIso });
+  if (error) {
+    console.error('[FragDashboard] fetchWardrobeDashboardStats error:', error);
+    return null;
+  }
+  return data;
 }
 
 function normalizePerfumeKey(str) {
