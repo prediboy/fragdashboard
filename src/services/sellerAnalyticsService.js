@@ -131,7 +131,7 @@ export async function getSellerDemandMetrics({
   customEnd = null,
   forceRefresh = false
 } = {}) {
-  const daysMap = { today: 1, yesterday: 2, '7d': 7, '14d': 14, '30d': 30, '90d': 90 };
+  const daysMap = { '24h': 1, today: 1, yesterday: 2, '7d': 7, '14d': 14, '30d': 30, '90d': 90 };
   const days = daysMap[preset];
   const sinceIso = customStart
     ? new Date(customStart).toISOString()
