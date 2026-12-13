@@ -35,6 +35,7 @@ async function fetchTelemetryRows(forceRefresh = false) {
       return [];
     }
 
+    return []; // Disabled raw wardrobe_logs pagination; use RPCs instead.
     while (true) {
       const { data, error } = await supabase
         .from('wardrobe_logs')
