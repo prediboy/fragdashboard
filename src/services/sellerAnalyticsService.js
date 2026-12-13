@@ -58,6 +58,16 @@ async function fetchTelemetryRows(forceRefresh = false) {
   }
 }
 
+export async function fetchSellerAnalyticsSummary(sinceIso = null) {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('get_seller_analytics_summary', { since_ts: sinceIso });
+  if (error) {
+    console.error('[FragDashboard] fetchSellerAnalyticsSummary error:', error);
+    return null;
+  }
+  return data;
+}
+
 export async function fetchWardrobeDashboardStats(sinceIso = null) {
   if (!supabase) return null;
   const { data, error } = await supabase.rpc('get_wardrobe_dashboard_stats', { since_ts: sinceIso });
