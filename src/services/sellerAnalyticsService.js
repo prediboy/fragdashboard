@@ -162,8 +162,12 @@ export async function getSellerDemandMetrics({
 
   const topCardClicks = topPerfumes.map((x) => ({
     name: x.perfume,
+    brand: '',
+    format: 'bottle',
     views: x.clicks,
     clicks: x.clicks,
+    conversionRate: '0.0',
+    avgPrice: 0,
   }));
 
   const dailyVelocity = dailyRows
