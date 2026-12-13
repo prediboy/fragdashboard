@@ -46,7 +46,7 @@ async function fetchTelemetryRows(forceRefresh = false) {
       allRows = allRows.concat(data);
       if (data.length < pageSize) break;
       page++;
-      if (page > 2) break;
+      if (page > 20) break;
     }
 
     cachedAllLogs = allRows;
