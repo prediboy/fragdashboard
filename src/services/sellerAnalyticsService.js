@@ -131,6 +131,75 @@ export async function getSellerDemandMetrics({
   customEnd = null,
   forceRefresh = false
 } = {}) {
+  const daysMap = { today: 1, yesterday: 2, '7d': 7, '14d': 14, '30d': 30, '90d': 90 };
+  const days = daysMap[preset];
+  const sinceIso = customStart
+    ? new Date(customStart).toISOString()
+    : days
+      ? new Date(Date.now() - days * 86400000).toISOString()
+      : null;
+
+  const [summary, stats] = await Promise.all([
+    fetchSellerAnalyticsSummary(sinceIso),
+    fetchWardrobeDashboardStats(sinceIso),
+  ]);
+
+  const topSearches = Array.isArray(summary?.top_searches) ? summary.top_searches : [];
+  const topSellers = Array.isArray(summary?.top_sellers) ? summary.top_sellers : [];
+  const topPerfumes = Array.isArray(summary?.top_perfumes) ? summary.top_perfumes : [];
+  const dailyRows = Array.isArray(stats?.daily) ? stats.daily : [];
+
+  const totalSearches = topSearches.reduce((acc, x) => acc + (x.count || 0), 0);
+  const totalWhatsAppClicks = topSellers.reduce((acc, x) => acc + (x.clicks || 0), 0);
+  const totalCardViews = topPerfumes.reduce((acc, x) => acc + (x.clicks || 0), 0);
+
+  const searchInsights = topSearches.map((x) => ({
+    query: x.query,
+    count: x.count,
+    zeroResults: x.zero_results || 0,
+    conversionRate: '0.0',
+  }));
+
+  const topCardClicks = topPerfumes.map((x) => ({
+    name: x.perfume,
+    views: x.clicks,
+    clicks: x.clicks,
+  }));
+
+  const dailyVelocity = dailyRows
+    .slice(0, 14)
+    .reverse()
+    .map((d) => ({
+      date: d.day,
+      searches: d.events || 0,
+      clicks: d.sessions || 0,
+      views: d.events || 0,
+    }));
+
+  return {
+    dateRange: preset,
+    totalSearches,
+    totalCardViews,
+    totalWhatsAppClicks,
+    totalBottleClicks: totalWhatsAppClicks,
+    totalDecantClicks: 0,
+    bottlePercentage: 100,
+    decantPercentage: 0,
+    searchInsights,
+    topBottles: topPerfumes.map((x) => ({ name: x.perfume, count: x.clicks })),
+    topDecants: [],
+    topCardClicks,
+    top10Cards: topCardClicks.slice(0, 10),
+    dailyVelocity,
+  };
+}
+
+async function _legacyGetSellerDemandMetrics({
+  preset = '30d',
+  customStart = null,
+  customEnd = null,
+  forceRefresh = false
+} = {}) {
   const rawRows = await fetchTelemetryRows(forceRefresh);
   const filteredRows = filterRowsByDate(rawRows, preset, customStart, customEnd);
 
