@@ -729,25 +729,25 @@ async function _legacyGetSellerDemandMetrics({
  * Search eligible in-stock underrated fragrances (rating >= 4.0) for Scent Discovery nomination
  */
 export async function searchUnderratedCandidates(query = '') {
-  if (!supabase || !query || query.trim().length < 2) return [];
+  if (!supabase || !query || query.trim().length < 3) return [];
   const q = query.trim();
   const { data, error } = await supabase
     .from('fragrances')
-    .select('id, name, brand, rating_value, rating_count, community_price, in_seller_stock, has_decants')
+    .select('id, name, brand, rating_value, in_seller_stock, has_decants')
     .gte('rating_value', 4.0)
     .or(`name.ilike.%${q}%,brand.ilike.%${q}%`)
     .order('rating_value', { ascending: false })
-    .limit(24);
+    .limit(12);
 
   if (error) {
     console.error('[FragDashboard] searchUnderratedCandidates error:', error);
     return [];
   }
-  return (data || []).filter(f => f.in_seller_stock || f.has_decants).slice(0, 10);
+  return (data || []).filter(f => f.in_seller_stock || f.has_decants).slice(0, 8);
 }
 
 /**
- * Fetch Scent Discovery pipeline + non-anonymous votes
+ * Fetch Scent Discovery pipeline + non-anonymous votes (slim egress)
  */
 export async function fetchSellerDiscoveryNominations() {
   if (!supabase) return { liveToday: null, leaderboard: [], rows: [], tableMissing: false };
@@ -756,13 +756,13 @@ export async function fetchSellerDiscoveryNominations() {
   const [todayRes, queueRes] = await Promise.all([
     supabase
       .from('daily_discoveries')
-      .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, votes_count, seller_count, clicks_30d, created_at')
+      .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, rating_value, status, votes_count, seller_count, clicks_30d')
       .eq('status', 'approved')
       .eq('discovery_date', todayIst)
       .limit(1),
     supabase
       .from('daily_discoveries')
-      .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, votes_count, seller_count, clicks_30d, created_at')
+      .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, rating_value, status, votes_count, seller_count, clicks_30d')
       .eq('status', 'pending')
       .is('discovery_date', null)
       .order('votes_count', { ascending: false })

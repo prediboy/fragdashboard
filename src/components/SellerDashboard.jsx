@@ -136,7 +136,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
   }, []);
 
   useEffect(() => {
-    if (!nomQuery || nomQuery.trim().length < 2) {
+    if (!nomQuery || nomQuery.trim().length < 3) {
       setNomCandidates([]);
       return;
     }
@@ -145,7 +145,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
       const list = await searchUnderratedCandidates(nomQuery);
       setNomCandidates(list);
       setNomSearching(false);
-    }, 300);
+    }, 450);
     return () => clearTimeout(timer);
   }, [nomQuery]);
 
