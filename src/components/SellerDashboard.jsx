@@ -409,14 +409,14 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
             onClick={() => setDashboardView('discovery')}
             className={`px-4 py-2 rounded-xl font-bold flex items-center gap-2 transition-all cursor-pointer ${
               dashboardView === 'discovery'
-                ? 'bg-amber-500 text-white shadow-xs'
+                ? 'bg-indigo-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Underrated Discovery</span>
+            <span>Underrated Discovery Voting</span>
             <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-              dashboardView === 'discovery' ? 'bg-white/20 text-white' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+              dashboardView === 'discovery' ? 'bg-white/20 text-white' : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
             }`}>
               {leaderboard.length}
             </span>
