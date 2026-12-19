@@ -1263,18 +1263,21 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
               )}
             </div>
 
-            {/* Seller Name */}
+            {/* Seller Name Dropdown */}
             <div className="md:col-span-3">
               <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
                 2. Your Seller Name
               </label>
-              <input
-                type="text"
+              <select
                 value={sellerName}
-                onChange={(e) => setSellerName(e.target.value)}
-                placeholder="e.g. Imran Farooqui"
+                onChange={(e) => handleSelectVoter(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
-              />
+              >
+                <option value="">Select seller...</option>
+                {VERIFIED_VOTERS.map(v => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
             </div>
 
             {/* 1-Line Pitch */}
