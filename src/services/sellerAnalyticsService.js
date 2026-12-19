@@ -816,14 +816,17 @@ export async function seedDiscoveryPipeline(days = 20) {
 /**
  * Submit a Scent Discovery nomination (pending admin approval, rating >= 4.0 gate)
  */
-export async function submitDiscoveryNomination({ fragrance, sellerName, pitch }) {
+export async function submitDiscoveryNomination({ fragrance, sellerName, pitch = '' }) {
   if (!supabase) return { ok: false, error: 'Supabase not configured' };
-  if (!fragrance || !sellerName?.trim() || !pitch?.trim()) {
-    return { ok: false, error: 'Please select a fragrance, enter your seller name, and write a 1-line pitch.' };
+  if (!fragrance || !sellerName?.trim()) {
+    return { ok: false, error: 'Please select a fragrance and your seller name.' };
   }
   if (Number(fragrance.rating_value || 0) < 4.0) {
     return { ok: false, error: 'Only verified scents rated 4.0★+ on Fragrantica can be nominated.' };
   }
+
+  const autoPitch = pitch?.trim()
+    || `Rated ${Number(fragrance.rating_value).toFixed(2)}★ on Fragrantica — community pick.`;
 
   const { data, error } = await supabase
     .from('daily_discoveries')
@@ -832,7 +835,7 @@ export async function submitDiscoveryNomination({ fragrance, sellerName, pitch }
       fragrance_name: fragrance.name,
       brand: fragrance.brand || '',
       seller_name: sellerName.trim(),
-      pitch: pitch.trim(),
+      pitch: autoPitch,
       rating_value: fragrance.rating_value,
       status: 'pending'
     })

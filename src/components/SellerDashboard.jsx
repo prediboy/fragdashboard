@@ -80,7 +80,6 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
   const [sellerName, setSellerName] = useState(() => {
     try { return localStorage.getItem('fragdashboard_voter') || ''; } catch { return ''; }
   });
-  const [pitch, setPitch] = useState('');
   const [submittingNom, setSubmittingNom] = useState(false);
   const [seedingPipeline, setSeedingPipeline] = useState(false);
   const [nomFeedback, setNomFeedback] = useState(null);
@@ -151,15 +150,13 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
     setNomFeedback(null);
     const res = await submitDiscoveryNomination({
       fragrance: selectedCandidate,
-      sellerName,
-      pitch
+      sellerName
     });
     setSubmittingNom(false);
     if (res.ok) {
-      setNomFeedback({ type: 'success', text: `Submitted "${selectedCandidate.name}" for Scent Discovery of the Day!` });
+      setNomFeedback({ type: 'success', text: `Added "${selectedCandidate.name}" to the pipeline!` });
       setSelectedCandidate(null);
       setNomQuery('');
-      setPitch('');
       loadNominations();
     } else {
       setNomFeedback({ type: 'error', text: res.error || 'Could not submit nomination' });
@@ -1199,7 +1196,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
 
           <form onSubmit={handleSubmitNomination} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
             {/* Search & Pick 4.0★+ Fragrance */}
-            <div className="md:col-span-4 relative">
+            <div className="md:col-span-5 relative">
               <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
                 1. Pick In-Stock 4.0★+ Fragrance
               </label>
@@ -1264,7 +1261,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
             </div>
 
             {/* Seller Name Dropdown */}
-            <div className="md:col-span-3">
+            <div className="md:col-span-4">
               <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
                 2. Your Seller Name
               </label>
@@ -1280,30 +1277,15 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
               </select>
             </div>
 
-            {/* 1-Line Pitch */}
-            <div className="md:col-span-3">
-              <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
-                3. Why is it underrated? (1-line pitch)
-              </label>
-              <input
-                type="text"
-                maxLength={140}
-                value={pitch}
-                onChange={(e) => setPitch(e.target.value)}
-                placeholder="Smooth winter plum, 8hr longevity under ₹2k"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
-              />
-            </div>
-
             {/* Submit */}
-            <div className="md:col-span-2 md:pt-5">
+            <div className="md:col-span-3 md:pt-5">
               <button
                 type="submit"
-                disabled={submittingNom || !selectedCandidate || !sellerName.trim() || !pitch.trim()}
+                disabled={submittingNom || !selectedCandidate || !sellerName.trim()}
                 className="w-full px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{submittingNom ? 'Sending...' : 'Nominate'}</span>
+                <span>{submittingNom ? 'Adding...' : 'Add to Pipeline'}</span>
               </button>
             </div>
           </form>
@@ -1340,7 +1322,14 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
                           {n.status}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">“{n.pitch}”</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
+                        <span className="truncate">{n.brand || 'Underrated Pick'}</span>
+                        {n.rating_value && (
+                          <span className="shrink-0 font-bold text-amber-600 dark:text-amber-400">
+                            ★ {Number(n.rating_value).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2 flex-wrap">
                         <span>{n.discovery_date ? `📅 ${n.discovery_date} IST` : `by ${n.seller_name}`}</span>
                         {n.seller_count > 0 && (
