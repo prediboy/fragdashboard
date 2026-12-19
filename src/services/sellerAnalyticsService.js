@@ -198,6 +198,7 @@ export async function getSellerDemandMetrics({
           searches,
           count: searches,
           share,
+          cardViews: x.card_views || 0,
           zeroResultCount: x.zero_results || 0,
           whatsappClicks,
           conversionRate
@@ -207,13 +208,16 @@ export async function getSellerDemandMetrics({
       const topCardClicks = (fd.top_cards || []).map((x) => {
         const views = x.views || 0;
         const whatsappClicks = x.whatsapp_clicks || 0;
+        const share = totalCardViews > 0 ? ((views / totalCardViews) * 100).toFixed(1) : '0.0';
         const conversionRate = views > 0 ? Math.min(100, (whatsappClicks / views) * 100).toFixed(1) : '0.0';
         return {
           name: x.name,
           brand: x.brand || '',
           format: x.format || 'bottle',
           views,
+          cardViews: views,
           clicks: views,
+          share,
           whatsappClicks,
           conversionRate,
           avgPrice: x.avg_price || 0
@@ -223,12 +227,15 @@ export async function getSellerDemandMetrics({
       const topBottles = (fd.top_bottles || []).map((x) => {
         const clicks = x.clicks || 0;
         const views = x.views || 0;
+        const share = bottleClicks > 0 ? ((clicks / bottleClicks) * 100).toFixed(1) : '0.0';
         return {
           name: x.name,
           brand: x.brand || '',
           clicks,
           count: clicks,
           views,
+          cardViews: views,
+          share,
           avgPrice: x.avg_price || 0,
           viewToBuyRate: views > 0 ? Math.min(100, (clicks / views) * 100).toFixed(1) : null
         };
@@ -237,12 +244,15 @@ export async function getSellerDemandMetrics({
       const topDecants = (fd.top_decants || []).map((x) => {
         const clicks = x.clicks || 0;
         const views = x.views || 0;
+        const share = decantClicks > 0 ? ((clicks / decantClicks) * 100).toFixed(1) : '0.0';
         return {
           name: x.name,
           brand: x.brand || '',
           clicks,
           count: clicks,
           views,
+          cardViews: views,
+          share,
           avgPrice: x.avg_price || 0,
           viewToBuyRate: views > 0 ? Math.min(100, (clicks / views) * 100).toFixed(1) : null
         };
@@ -298,43 +308,62 @@ export async function getSellerDemandMetrics({
           searches,
           count: searches,
           share,
+          cardViews: 0,
           zeroResultCount: x.zero_results || 0,
           whatsappClicks: 0,
           conversionRate: '0.0'
         };
       });
 
-      const topDecants = (fa.top_decants || []).map((x) => ({
-        name: x.perfume,
-        brand: '',
-        clicks: x.clicks || 0,
-        count: x.clicks || 0,
-        avgPrice: x.clicks > 0 && x.gmv > 0 ? Math.round(x.gmv / x.clicks) : 0,
-        viewToBuyRate: null
-      }));
+      const topDecants = (fa.top_decants || []).map((x) => {
+        const clicks = x.clicks || 0;
+        const share = decantClicks > 0 ? ((clicks / decantClicks) * 100).toFixed(1) : '0.0';
+        return {
+          name: x.perfume,
+          brand: '',
+          clicks,
+          count: clicks,
+          cardViews: 0,
+          share,
+          avgPrice: clicks > 0 && x.gmv > 0 ? Math.round(x.gmv / clicks) : 0,
+          viewToBuyRate: null
+        };
+      });
 
       const decantNameSet = new Set(topDecants.map(d => (d.name || '').toLowerCase()));
       const topBottles = (fa.top_perfumes || [])
         .filter(x => !decantNameSet.has((x.perfume || '').toLowerCase()))
-        .map((x) => ({
+        .map((x) => {
+          const clicks = x.clicks || 0;
+          const share = bottleClicks > 0 ? ((clicks / bottleClicks) * 100).toFixed(1) : '0.0';
+          return {
+            name: x.perfume,
+            brand: '',
+            clicks,
+            count: clicks,
+            cardViews: 0,
+            share,
+            avgPrice: 0,
+            viewToBuyRate: null
+          };
+        });
+
+      const topCardClicks = (fa.top_perfumes || []).map((x) => {
+        const views = x.clicks || 0;
+        const share = totalCardViews > 0 ? ((views / totalCardViews) * 100).toFixed(1) : '0.0';
+        return {
           name: x.perfume,
           brand: '',
-          clicks: x.clicks || 0,
-          count: x.clicks || 0,
-          avgPrice: 0,
-          viewToBuyRate: null
-        }));
-
-      const topCardClicks = (fa.top_perfumes || []).map((x) => ({
-        name: x.perfume,
-        brand: '',
-        format: decantNameSet.has((x.perfume || '').toLowerCase()) ? 'decant' : 'bottle',
-        views: x.clicks || 0,
-        clicks: x.clicks || 0,
-        whatsappClicks: 0,
-        conversionRate: '0.0',
-        avgPrice: 0
-      }));
+          format: decantNameSet.has((x.perfume || '').toLowerCase()) ? 'decant' : 'bottle',
+          views,
+          cardViews: views,
+          clicks: views,
+          share,
+          whatsappClicks: 0,
+          conversionRate: '0.0',
+          avgPrice: 0
+        };
+      });
 
       const dailyVelocity = (fa.daily || [])
         .slice(0, 14)
@@ -704,7 +733,7 @@ export async function searchUnderratedCandidates(query = '') {
   const q = query.trim();
   const { data, error } = await supabase
     .from('fragrances')
-    .select('id, name, brand, rating_value, rating_count, image_url, community_price, in_seller_stock, has_decants')
+    .select('id, name, brand, rating_value, rating_count, community_price, in_seller_stock, has_decants')
     .gte('rating_value', 4.0)
     .or(`name.ilike.%${q}%,brand.ilike.%${q}%`)
     .order('rating_value', { ascending: false })
