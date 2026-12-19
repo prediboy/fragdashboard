@@ -123,7 +123,43 @@ function filterRowsByDate(rows, preset = '30d', customStart = null, customEnd = 
 }
 
 /**
- * Compute demand intelligence metrics for sellers
+ * Compute date bounds [sinceIso, untilIso] for presets and custom ranges
+ */
+function getDateBounds(preset = '30d', customStart = null, customEnd = null) {
+  const now = new Date();
+  if (preset === 'today') {
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    return { sinceIso: start.toISOString(), untilIso: null };
+  }
+  if (preset === 'yesterday') {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 1);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setHours(23, 59, 59, 999);
+    return { sinceIso: start.toISOString(), untilIso: end.toISOString() };
+  }
+  if (preset === 'custom' && (customStart || customEnd)) {
+    const sinceIso = customStart ? new Date(customStart).toISOString() : null;
+    let untilIso = null;
+    if (customEnd) {
+      const endD = new Date(customEnd);
+      endD.setHours(23, 59, 59, 999);
+      untilIso = endD.toISOString();
+    }
+    return { sinceIso, untilIso };
+  }
+  const daysMap = { '24h': 1, '7d': 7, '14d': 14, '30d': 30, '90d': 90 };
+  const days = daysMap[preset];
+  return {
+    sinceIso: days ? new Date(Date.now() - days * 86400000).toISOString() : null,
+    untilIso: null
+  };
+}
+
+/**
+ * Compute demand intelligence metrics for sellers (verified server-side RPCs)
  */
 export async function getSellerDemandMetrics({
   preset = '30d',
@@ -131,70 +167,219 @@ export async function getSellerDemandMetrics({
   customEnd = null,
   forceRefresh = false
 } = {}) {
-  const daysMap = { '24h': 1, today: 1, yesterday: 2, '7d': 7, '14d': 14, '30d': 30, '90d': 90 };
-  const days = daysMap[preset];
-  const sinceIso = customStart
-    ? new Date(customStart).toISOString()
-    : days
-      ? new Date(Date.now() - days * 86400000).toISOString()
-      : null;
+  const { sinceIso, untilIso } = getDateBounds(preset, customStart, customEnd);
 
-  const [summary, stats] = await Promise.all([
-    fetchSellerAnalyticsSummary(sinceIso),
-    fetchWardrobeDashboardStats(sinceIso),
-  ]);
+  if (supabase) {
+    // Prefer exact get_fragdashboard_analytics RPC
+    const { data: fd, error: fdErr } = await supabase.rpc('get_fragdashboard_analytics', {
+      since_ts: sinceIso,
+      until_ts: untilIso
+    });
 
-  const topSearches = Array.isArray(summary?.top_searches) ? summary.top_searches : [];
-  const topSellers = Array.isArray(summary?.top_sellers) ? summary.top_sellers : [];
-  const topPerfumes = Array.isArray(summary?.top_perfumes) ? summary.top_perfumes : [];
-  const dailyRows = Array.isArray(stats?.daily) ? stats.daily : [];
+    if (!fdErr && fd && fd.totals) {
+      const t = fd.totals;
+      const totalSearches = t.total_searches || 0;
+      const totalCardViews = t.total_card_views || 0;
+      const totalWhatsAppClicks = t.total_whatsapp_clicks || 0;
+      const bottleClicks = t.bottle_clicks || 0;
+      const decantClicks = t.decant_clicks || 0;
+      const totalSplit = bottleClicks + decantClicks;
 
-  const totalSearches = topSearches.reduce((acc, x) => acc + (x.count || 0), 0);
-  const totalWhatsAppClicks = topSellers.reduce((acc, x) => acc + (x.clicks || 0), 0);
-  const totalCardViews = topPerfumes.reduce((acc, x) => acc + (x.clicks || 0), 0);
+      const bottlePercentage = totalSplit > 0 ? ((bottleClicks / totalSplit) * 100).toFixed(1) : '0.0';
+      const decantPercentage = totalSplit > 0 ? ((decantClicks / totalSplit) * 100).toFixed(1) : '0.0';
 
-  const searchInsights = topSearches.map((x) => ({
-    query: x.query,
-    count: x.count,
-    zeroResults: x.zero_results || 0,
-    conversionRate: '0.0',
-  }));
+      const searchInsights = (fd.search_insights || []).map((x) => {
+        const searches = x.searches || 0;
+        const whatsappClicks = x.whatsapp_clicks || 0;
+        const share = totalSearches > 0 ? ((searches / totalSearches) * 100).toFixed(1) : '0.0';
+        const conversionRate = searches > 0 ? Math.min(100, (whatsappClicks / searches) * 100).toFixed(1) : '0.0';
+        return {
+          query: x.query,
+          searches,
+          count: searches,
+          share,
+          zeroResultCount: x.zero_results || 0,
+          whatsappClicks,
+          conversionRate
+        };
+      });
 
-  const topCardClicks = topPerfumes.map((x) => ({
-    name: x.perfume,
-    brand: '',
-    format: 'bottle',
-    views: x.clicks,
-    clicks: x.clicks,
-    conversionRate: '0.0',
-    avgPrice: 0,
-  }));
+      const topCardClicks = (fd.top_cards || []).map((x) => {
+        const views = x.views || 0;
+        const whatsappClicks = x.whatsapp_clicks || 0;
+        const conversionRate = views > 0 ? Math.min(100, (whatsappClicks / views) * 100).toFixed(1) : '0.0';
+        return {
+          name: x.name,
+          brand: x.brand || '',
+          format: x.format || 'bottle',
+          views,
+          clicks: views,
+          whatsappClicks,
+          conversionRate,
+          avgPrice: x.avg_price || 0
+        };
+      });
 
-  const dailyVelocity = dailyRows
-    .slice(0, 14)
-    .reverse()
-    .map((d) => ({
-      date: d.day,
-      searches: d.events || 0,
-      clicks: d.sessions || 0,
-      views: d.events || 0,
-    }));
+      const topBottles = (fd.top_bottles || []).map((x) => {
+        const clicks = x.clicks || 0;
+        const views = x.views || 0;
+        return {
+          name: x.name,
+          brand: x.brand || '',
+          clicks,
+          count: clicks,
+          views,
+          avgPrice: x.avg_price || 0,
+          viewToBuyRate: views > 0 ? Math.min(100, (clicks / views) * 100).toFixed(1) : null
+        };
+      });
+
+      const topDecants = (fd.top_decants || []).map((x) => {
+        const clicks = x.clicks || 0;
+        const views = x.views || 0;
+        return {
+          name: x.name,
+          brand: x.brand || '',
+          clicks,
+          count: clicks,
+          views,
+          avgPrice: x.avg_price || 0,
+          viewToBuyRate: views > 0 ? Math.min(100, (clicks / views) * 100).toFixed(1) : null
+        };
+      });
+
+      const dailyVelocity = (fd.daily_velocity || [])
+        .slice(0, 14)
+        .reverse()
+        .map((d) => ({
+          date: d.day,
+          searches: d.searches || 0,
+          clicks: d.clicks || 0,
+          views: d.views || 0
+        }));
+
+      return {
+        dateRange: preset,
+        totalSearches,
+        totalCardViews,
+        totalWhatsAppClicks,
+        totalBottleClicks: bottleClicks,
+        totalDecantClicks: decantClicks,
+        bottlePercentage,
+        decantPercentage,
+        searchInsights,
+        topBottles,
+        topDecants,
+        topCardClicks,
+        top10Cards: topCardClicks.slice(0, 10),
+        dailyVelocity
+      };
+    }
+
+    // Fallback to get_fragadmin_analytics RPC (already live in Supabase)
+    const { data: fa, error: faErr } = await supabase.rpc('get_fragadmin_analytics', { since_ts: sinceIso });
+    if (!faErr && fa && fa.totals) {
+      const t = fa.totals;
+      const totalSearches = t.total_searches || 0;
+      const totalCardViews = t.total_card_clicks || 0;
+      const totalWhatsAppClicks = t.total_whatsapp_clicks || 0;
+      const bottleClicks = t.bottle_clicks || 0;
+      const decantClicks = t.decant_clicks || 0;
+      const totalSplit = bottleClicks + decantClicks;
+
+      const bottlePercentage = totalSplit > 0 ? ((bottleClicks / totalSplit) * 100).toFixed(1) : '0.0';
+      const decantPercentage = totalSplit > 0 ? ((decantClicks / totalSplit) * 100).toFixed(1) : '0.0';
+
+      const searchInsights = (fa.top_searches || []).map((x) => {
+        const searches = x.count || 0;
+        const share = totalSearches > 0 ? ((searches / totalSearches) * 100).toFixed(1) : '0.0';
+        return {
+          query: x.query,
+          searches,
+          count: searches,
+          share,
+          zeroResultCount: x.zero_results || 0,
+          whatsappClicks: 0,
+          conversionRate: '0.0'
+        };
+      });
+
+      const topDecants = (fa.top_decants || []).map((x) => ({
+        name: x.perfume,
+        brand: '',
+        clicks: x.clicks || 0,
+        count: x.clicks || 0,
+        avgPrice: x.clicks > 0 && x.gmv > 0 ? Math.round(x.gmv / x.clicks) : 0,
+        viewToBuyRate: null
+      }));
+
+      const decantNameSet = new Set(topDecants.map(d => (d.name || '').toLowerCase()));
+      const topBottles = (fa.top_perfumes || [])
+        .filter(x => !decantNameSet.has((x.perfume || '').toLowerCase()))
+        .map((x) => ({
+          name: x.perfume,
+          brand: '',
+          clicks: x.clicks || 0,
+          count: x.clicks || 0,
+          avgPrice: 0,
+          viewToBuyRate: null
+        }));
+
+      const topCardClicks = (fa.top_perfumes || []).map((x) => ({
+        name: x.perfume,
+        brand: '',
+        format: decantNameSet.has((x.perfume || '').toLowerCase()) ? 'decant' : 'bottle',
+        views: x.clicks || 0,
+        clicks: x.clicks || 0,
+        whatsappClicks: 0,
+        conversionRate: '0.0',
+        avgPrice: 0
+      }));
+
+      const dailyVelocity = (fa.daily || [])
+        .slice(0, 14)
+        .reverse()
+        .map((d) => ({
+          date: d.day,
+          searches: d.events || 0,
+          clicks: d.leads || 0,
+          views: d.events || 0
+        }));
+
+      return {
+        dateRange: preset,
+        totalSearches,
+        totalCardViews,
+        totalWhatsAppClicks,
+        totalBottleClicks: bottleClicks,
+        totalDecantClicks: decantClicks,
+        bottlePercentage,
+        decantPercentage,
+        searchInsights,
+        topBottles,
+        topDecants,
+        topCardClicks,
+        top10Cards: topCardClicks.slice(0, 10),
+        dailyVelocity
+      };
+    }
+  }
 
   return {
     dateRange: preset,
-    totalSearches,
-    totalCardViews,
-    totalWhatsAppClicks,
-    totalBottleClicks: totalWhatsAppClicks,
+    totalSearches: 0,
+    totalCardViews: 0,
+    totalWhatsAppClicks: 0,
+    totalBottleClicks: 0,
     totalDecantClicks: 0,
-    bottlePercentage: 100,
-    decantPercentage: 0,
-    searchInsights,
-    topBottles: topPerfumes.map((x) => ({ name: x.perfume, count: x.clicks })),
+    bottlePercentage: '0.0',
+    decantPercentage: '0.0',
+    searchInsights: [],
+    topBottles: [],
     topDecants: [],
-    topCardClicks,
-    top10Cards: topCardClicks.slice(0, 10),
-    dailyVelocity,
+    topCardClicks: [],
+    top10Cards: [],
+    dailyVelocity: []
   };
 }
 
@@ -509,4 +694,74 @@ async function _legacyGetSellerDemandMetrics({
     top10Cards: topCardClicks.slice(0, 10),
     dailyVelocity
   };
+}
+
+/**
+ * Search eligible in-stock underrated fragrances (rating >= 4.0) for Scent Discovery nomination
+ */
+export async function searchUnderratedCandidates(query = '') {
+  if (!supabase || !query || query.trim().length < 2) return [];
+  const q = query.trim();
+  const { data, error } = await supabase
+    .from('fragrances')
+    .select('id, name, brand, rating_value, rating_count, image_url, community_price, in_seller_stock, has_decants')
+    .gte('rating_value', 4.0)
+    .or(`name.ilike.%${q}%,brand.ilike.%${q}%`)
+    .order('rating_value', { ascending: false })
+    .limit(24);
+
+  if (error) {
+    console.error('[FragDashboard] searchUnderratedCandidates error:', error);
+    return [];
+  }
+  return (data || []).filter(f => f.in_seller_stock || f.has_decants).slice(0, 10);
+}
+
+/**
+ * Fetch recent Scent Discovery nominations
+ */
+export async function fetchSellerDiscoveryNominations() {
+  if (!supabase) return { rows: [], tableMissing: false };
+  const { data, error } = await supabase
+    .from('daily_discoveries')
+    .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, created_at')
+    .order('created_at', { ascending: false })
+    .limit(15);
+
+  if (error) {
+    return { rows: [], tableMissing: true, error: error.message };
+  }
+  return { rows: data || [], tableMissing: false };
+}
+
+/**
+ * Submit a Scent Discovery nomination (pending admin approval, rating >= 4.0 gate)
+ */
+export async function submitDiscoveryNomination({ fragrance, sellerName, pitch }) {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  if (!fragrance || !sellerName?.trim() || !pitch?.trim()) {
+    return { ok: false, error: 'Please select a fragrance, enter your seller name, and write a 1-line pitch.' };
+  }
+  if (Number(fragrance.rating_value || 0) < 4.0) {
+    return { ok: false, error: 'Only verified scents rated 4.0★+ on Fragrantica can be nominated.' };
+  }
+
+  const { data, error } = await supabase
+    .from('daily_discoveries')
+    .insert({
+      fragrance_id: fragrance.id,
+      fragrance_name: fragrance.name,
+      brand: fragrance.brand || '',
+      seller_name: sellerName.trim(),
+      pitch: pitch.trim(),
+      rating_value: fragrance.rating_value,
+      status: 'pending'
+    })
+    .select()
+    .single();
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  return { ok: true, row: data };
 }

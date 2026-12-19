@@ -19,9 +19,16 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Send,
+  Star
 } from 'lucide-react';
-import { getSellerDemandMetrics } from '../services/sellerAnalyticsService.js';
+import {
+  getSellerDemandMetrics,
+  searchUnderratedCandidates,
+  fetchSellerDiscoveryNominations,
+  submitDiscoveryNomination
+} from '../services/sellerAnalyticsService.js';
 
 export default function SellerDashboard({ isDark, onToggleTheme }) {
   const [datePreset, setDatePreset] = useState(() => {
@@ -45,6 +52,63 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
   const [loading, setLoading] = useState(true);
   const [metrics, setMetrics] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Scent Discovery of the Day Nomination state
+  const [nomQuery, setNomQuery] = useState('');
+  const [nomCandidates, setNomCandidates] = useState([]);
+  const [nomSearching, setNomSearching] = useState(false);
+  const [selectedCandidate, setSelectedCandidate] = useState(null);
+  const [sellerName, setSellerName] = useState('');
+  const [pitch, setPitch] = useState('');
+  const [submittingNom, setSubmittingNom] = useState(false);
+  const [nomFeedback, setNomFeedback] = useState(null);
+  const [nominations, setNominations] = useState([]);
+  const [discoveryTableMissing, setDiscoveryTableMissing] = useState(false);
+
+  const loadNominations = async () => {
+    const res = await fetchSellerDiscoveryNominations();
+    setNominations(res.rows || []);
+    setDiscoveryTableMissing(Boolean(res.tableMissing));
+  };
+
+  useEffect(() => {
+    loadNominations();
+  }, []);
+
+  useEffect(() => {
+    if (!nomQuery || nomQuery.trim().length < 2) {
+      setNomCandidates([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setNomSearching(true);
+      const list = await searchUnderratedCandidates(nomQuery);
+      setNomCandidates(list);
+      setNomSearching(false);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [nomQuery]);
+
+  const handleSubmitNomination = async (e) => {
+    e.preventDefault();
+    setSubmittingNom(true);
+    setNomFeedback(null);
+    const res = await submitDiscoveryNomination({
+      fragrance: selectedCandidate,
+      sellerName,
+      pitch
+    });
+    setSubmittingNom(false);
+    if (res.ok) {
+      setNomFeedback({ type: 'success', text: `Submitted "${selectedCandidate.name}" for Scent Discovery of the Day!` });
+      setSelectedCandidate(null);
+      setNomQuery('');
+      setPitch('');
+      loadNominations();
+    } else {
+      setNomFeedback({ type: 'error', text: res.error || 'Could not submit nomination' });
+    }
+  };
 
   const loadData = async (force = false) => {
     setLoading(true);
@@ -1037,7 +1101,180 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
 
         </div>
 
-        {/* 4. RESTOCK RECOMMENDATION FOOTER FOR SELLERS */}
+        {/* 4. SCENT DISCOVERY OF THE DAY — SELLER NOMINATION */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-500" />
+                Nominate Scent Discovery of the Day
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                Recommend a genuine underrated scent (4.0★+ Fragrantica &amp; in stock — no dead stock). Admin approves &amp; schedules daily.
+              </p>
+            </div>
+            <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">
+              Quality Gate: 4.0★+ Only
+            </span>
+          </div>
+
+          {discoveryTableMissing && (
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs font-mono text-amber-800 dark:text-amber-300">
+              Run <code>supabase_discovery_and_dashboard_rpc.sql</code> in Supabase SQL Editor to enable live discovery nominations.
+            </div>
+          )}
+
+          <form onSubmit={handleSubmitNomination} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+            {/* Search & Pick 4.0★+ Fragrance */}
+            <div className="md:col-span-4 relative">
+              <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
+                1. Pick In-Stock 4.0★+ Fragrance
+              </label>
+              {selectedCandidate ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/20 text-xs font-mono">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 dark:text-white truncate">{selectedCandidate.name}</div>
+                    <div className="text-[10px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                      <span>{selectedCandidate.brand}</span>
+                      <span>•</span>
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      <span>{selectedCandidate.rating_value}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCandidate(null)}
+                    className="text-slate-400 hover:text-red-500 text-xs font-bold px-1.5"
+                  >
+                    Change
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    value={nomQuery}
+                    onChange={(e) => setNomQuery(e.target.value)}
+                    placeholder="Search underrated perfume..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                  />
+                  {(nomCandidates.length > 0 || nomSearching) && (
+                    <div className="absolute left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-30 max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      {nomSearching ? (
+                        <div className="p-2.5 text-xs font-mono text-slate-400">Searching 4.0★+ stock...</div>
+                      ) : (
+                        nomCandidates.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCandidate(c);
+                              setNomCandidates([]);
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs font-mono"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 dark:text-white truncate">{c.name}</div>
+                              <div className="text-[10px] text-slate-500 truncate">{c.brand}</div>
+                            </div>
+                            <span className="shrink-0 text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
+                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                              {c.rating_value}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Seller Name */}
+            <div className="md:col-span-3">
+              <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
+                2. Your Seller Name
+              </label>
+              <input
+                type="text"
+                value={sellerName}
+                onChange={(e) => setSellerName(e.target.value)}
+                placeholder="e.g. Imran Farooqui"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            {/* 1-Line Pitch */}
+            <div className="md:col-span-3">
+              <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
+                3. Why is it underrated? (1-line pitch)
+              </label>
+              <input
+                type="text"
+                maxLength={140}
+                value={pitch}
+                onChange={(e) => setPitch(e.target.value)}
+                placeholder="Smooth winter plum, 8hr longevity under ₹2k"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            {/* Submit */}
+            <div className="md:col-span-2 md:pt-5">
+              <button
+                type="submit"
+                disabled={submittingNom || !selectedCandidate || !sellerName.trim() || !pitch.trim()}
+                className="w-full px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{submittingNom ? 'Sending...' : 'Nominate'}</span>
+              </button>
+            </div>
+          </form>
+
+          {nomFeedback && (
+            <div className={`text-xs font-mono px-3 py-2 rounded-xl border ${
+              nomFeedback.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+            }`}>
+              {nomFeedback.text}
+            </div>
+          )}
+
+          {nominations.length > 0 && (
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 mb-2">
+                Recent Nominations
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {nominations.slice(0, 6).map((n) => (
+                  <div key={n.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-xs font-mono space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white truncate">{n.fragrance_name}</span>
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        n.status === 'approved'
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : n.status === 'rejected'
+                            ? 'bg-red-500/15 text-red-500'
+                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                      }`}>
+                        {n.status}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">“{n.pitch}”</div>
+                    <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                      <span>by {n.seller_name}</span>
+                      {n.discovery_date && <span>📅 {n.discovery_date}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 5. RESTOCK RECOMMENDATION FOOTER FOR SELLERS */}
         <div className="p-4 rounded-2xl border border-cyan-500/30 bg-gradient-to-r from-cyan-500/10 via-emerald-500/5 to-transparent flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
           <div className="flex items-center gap-2 text-cyan-900 dark:text-cyan-200">
             <Sparkles className="w-4 h-4 text-cyan-500 shrink-0" />
