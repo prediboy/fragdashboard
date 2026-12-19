@@ -414,7 +414,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Scent Discovery Voting</span>
+            <span>Underrated Discovery</span>
             <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
               dashboardView === 'discovery' ? 'bg-white/20 text-white' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
             }`}>
@@ -432,7 +432,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  Tomorrow&apos;s Scent of the Day — Community Voting Leaderboard
+                  Tomorrow&apos;s Underrated Discovery — Community Voting Leaderboard
                 </h2>
                 <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
                   All votes are public &amp; reversible. #1 on the leaderboard automatically goes live at 12:00 AM IST.
