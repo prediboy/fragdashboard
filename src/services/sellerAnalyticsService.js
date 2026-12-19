@@ -750,28 +750,37 @@ export async function searchUnderratedCandidates(query = '') {
  * Fetch Scent Discovery pipeline + non-anonymous votes
  */
 export async function fetchSellerDiscoveryNominations() {
-  if (!supabase) return { rows: [], tableMissing: false };
+  if (!supabase) return { liveToday: null, leaderboard: [], rows: [], tableMissing: false };
   const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  const { data, error } = await supabase
-    .from('daily_discoveries')
-    .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, votes_count, seller_count, clicks_30d, created_at')
-    .or(`discovery_date.gte.${todayIst},discovery_date.is.null`)
-    .order('discovery_date', { ascending: true, nullsFirst: false })
-    .order('votes_count', { ascending: false })
-    .limit(30);
 
-  if (error) {
-    // Fallback if new columns (votes_count etc.) aren't migrated yet
-    const { data: basic, error: basicErr } = await supabase
+  const [todayRes, queueRes] = await Promise.all([
+    supabase
       .from('daily_discoveries')
-      .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, created_at')
-      .order('created_at', { ascending: false })
-      .limit(20);
-    if (basicErr) return { rows: [], tableMissing: true, error: basicErr.message };
-    return { rows: basic || [], tableMissing: false };
+      .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, votes_count, seller_count, clicks_30d, created_at')
+      .eq('status', 'approved')
+      .eq('discovery_date', todayIst)
+      .limit(1),
+    supabase
+      .from('daily_discoveries')
+      .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, votes_count, seller_count, clicks_30d, created_at')
+      .eq('status', 'pending')
+      .is('discovery_date', null)
+      .order('votes_count', { ascending: false })
+      .order('clicks_30d', { ascending: true })
+      .order('seller_count', { ascending: false })
+      .order('rating_value', { ascending: false })
+      .limit(40)
+  ]);
+
+  if (todayRes.error && queueRes.error) {
+    return { liveToday: null, leaderboard: [], rows: [], tableMissing: true, error: queueRes.error.message };
   }
 
-  const ids = (data || []).map(r => r.id);
+  const liveToday = (todayRes.data && todayRes.data[0]) || null;
+  const leaderboard = queueRes.data || [];
+  const allRows = [liveToday, ...leaderboard].filter(Boolean);
+  const ids = allRows.map(r => r.id);
+
   let votesByDisc = {};
   if (ids.length > 0) {
     const { data: votes } = await supabase
@@ -784,8 +793,11 @@ export async function fetchSellerDiscoveryNominations() {
     }
   }
 
+  const attachVoters = (r) => r ? { ...r, voters: votesByDisc[r.id] || [] } : null;
   return {
-    rows: (data || []).map(r => ({ ...r, voters: votesByDisc[r.id] || [] })),
+    liveToday: attachVoters(liveToday),
+    leaderboard: leaderboard.map(attachVoters),
+    rows: allRows.map(attachVoters),
     tableMissing: false
   };
 }
@@ -837,7 +849,8 @@ export async function submitDiscoveryNomination({ fragrance, sellerName, pitch =
       seller_name: sellerName.trim(),
       pitch: autoPitch,
       rating_value: fragrance.rating_value,
-      status: 'pending'
+      status: 'pending',
+      votes_count: 0
     })
     .select()
     .single();
@@ -845,5 +858,7 @@ export async function submitDiscoveryNomination({ fragrance, sellerName, pitch =
   if (error) {
     return { ok: false, error: error.message };
   }
+  // Automatically record proposer's transparent vote
+  await voteForDiscovery(data.id, sellerName.trim());
   return { ok: true, row: data };
 }

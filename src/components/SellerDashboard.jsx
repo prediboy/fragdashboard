@@ -60,6 +60,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
   });
 
   const [activeTab, setActiveTab] = useState('searches'); // 'searches' | 'bottles' | 'decants'
+  const [dashboardView, setDashboardView] = useState('analytics'); // 'analytics' | 'discovery'
   const [searchFilter, setSearchFilter] = useState('');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -84,6 +85,8 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
   const [seedingPipeline, setSeedingPipeline] = useState(false);
   const [nomFeedback, setNomFeedback] = useState(null);
   const [nominations, setNominations] = useState([]);
+  const [liveToday, setLiveToday] = useState(null);
+  const [leaderboard, setLeaderboard] = useState([]);
   const [discoveryTableMissing, setDiscoveryTableMissing] = useState(false);
 
   const handleSelectVoter = (val) => {
@@ -122,6 +125,8 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
 
   const loadNominations = async () => {
     const res = await fetchSellerDiscoveryNominations();
+    setLiveToday(res.liveToday || null);
+    setLeaderboard(res.leaderboard || []);
     setNominations(res.rows || []);
     setDiscoveryTableMissing(Boolean(res.tableMissing));
   };
@@ -387,7 +392,234 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
 
       </header>
 
+      {/* TOP-LEVEL VIEW SWITCHER */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
+        <div className="inline-flex p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 gap-1 text-xs font-mono">
+          <button
+            onClick={() => setDashboardView('analytics')}
+            className={`px-4 py-2 rounded-xl font-bold transition-all cursor-pointer ${
+              dashboardView === 'analytics'
+                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Demand Analytics
+          </button>
+          <button
+            onClick={() => setDashboardView('discovery')}
+            className={`px-4 py-2 rounded-xl font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              dashboardView === 'discovery'
+                ? 'bg-amber-500 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Scent Discovery Voting</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+              dashboardView === 'discovery' ? 'bg-white/20 text-white' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+            }`}>
+              {leaderboard.length}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* SCENT DISCOVERY VOTING LEADERBOARD VIEW */}
+      {dashboardView === 'discovery' && (
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+          {/* 1. Single Identity Bar */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Tomorrow&apos;s Scent of the Day — Live Leaderboard
+              </h2>
+              <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                All votes are public. #1 on the leaderboard automatically goes live at 12:00 AM IST.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-mono text-slate-500 dark:text-slate-400">Acting as:</span>
+              <select
+                value={sellerName}
+                onChange={(e) => handleSelectVoter(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+              >
+                <option value="">Select Seller Identity...</option>
+                {VERIFIED_VOTERS.map(v => (
+                  <option key={v} value={v}>{v === 'FragSeeker' ? 'FragSeeker (Editorial +2)' : v}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleSeedPipeline}
+                disabled={seedingPipeline}
+                className="px-3 py-2 rounded-xl bg-slate-900 dark:bg-cyan-600 hover:opacity-90 text-white text-xs font-mono font-bold cursor-pointer disabled:opacity-40"
+              >
+                {seedingPipeline ? 'Seeding...' : 'Seed Underrated Gems'}
+              </button>
+            </div>
+          </div>
+
+          {/* 2. Live Today (Locked) */}
+          {liveToday && (
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase">
+                    Live Today • {liveToday.discovery_date} IST
+                  </span>
+                  <span className="font-bold text-sm text-slate-900 dark:text-white">{liveToday.fragrance_name}</span>
+                  <span className="text-slate-500 dark:text-slate-400">by {liveToday.brand}</span>
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Proposed by <strong>{liveToday.seller_name}</strong>
+                  {(liveToday.voters || []).length > 0 && ` • Voted by: ${(liveToday.voters || []).map(v => v.voter_name).join(', ')}`}
+                </div>
+              </div>
+              <span className="text-amber-600 dark:text-amber-400 font-bold">
+                ★ {liveToday.rating_value ? Number(liveToday.rating_value).toFixed(2) : '—'}
+              </span>
+            </div>
+          )}
+
+          {/* 3. Propose a Scent (1 simple bar) */}
+          <form onSubmit={handleSubmitNomination} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex-1 relative">
+              {selectedCandidate ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/20 text-xs font-mono">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-bold text-slate-900 dark:text-white truncate">{selectedCandidate.name}</span>
+                    <span className="text-slate-500 truncate">{selectedCandidate.brand}</span>
+                    <span className="text-amber-600 dark:text-amber-400 font-bold shrink-0">★ {Number(selectedCandidate.rating_value).toFixed(2)}</span>
+                  </div>
+                  <button type="button" onClick={() => setSelectedCandidate(null)} className="text-slate-400 hover:text-red-500 text-xs font-bold">Change</button>
+                </div>
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    value={nomQuery}
+                    onChange={(e) => setNomQuery(e.target.value)}
+                    placeholder="Propose an underrated 4.0★+ in-stock fragrance..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                  />
+                  {(nomCandidates.length > 0 || nomSearching) && (
+                    <div className="absolute left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-30 max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      {nomSearching ? (
+                        <div className="p-2.5 text-xs font-mono text-slate-400">Searching 4.0★+ stock...</div>
+                      ) : (
+                        nomCandidates.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => { setSelectedCandidate(c); setNomCandidates([]); }}
+                            className="w-full text-left px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs font-mono"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-semibold text-slate-900 dark:text-white">{c.name}</span>
+                              <span className="text-slate-500 ml-2">{c.brand}</span>
+                            </div>
+                            <span className="shrink-0 font-bold text-amber-600 dark:text-amber-400">★ {Number(c.rating_value).toFixed(2)}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={submittingNom || !selectedCandidate || !sellerName.trim()}
+              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-xs font-mono font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{submittingNom ? 'Proposing...' : sellerName ? `Propose as ${sellerName}` : 'Select Identity to Propose'}</span>
+            </button>
+          </form>
+
+          {nomFeedback && (
+            <div className={`text-xs font-mono px-3 py-2 rounded-xl border ${
+              nomFeedback.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+            }`}>
+              {nomFeedback.text}
+            </div>
+          )}
+
+          {/* 4. Ranked Voting Leaderboard */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+            {leaderboard.length === 0 ? (
+              <div className="p-8 text-center text-xs font-mono text-slate-400">
+                No candidates in the queue yet. Click &ldquo;Seed Underrated Gems&rdquo; or propose a scent above.
+              </div>
+            ) : (
+              leaderboard.map((n, idx) => {
+                const hasVoted = (n.voters || []).some(v => v.voter_name?.toLowerCase() === sellerName?.toLowerCase());
+                return (
+                  <div key={n.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold shrink-0 ${
+                        idx === 0
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}>
+                        #{idx + 1}
+                      </span>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-sm text-slate-900 dark:text-white">{n.fragrance_name}</span>
+                          {n.brand && <span className="text-slate-500 dark:text-slate-400">{n.brand}</span>}
+                          {n.rating_value && (
+                            <span className="text-amber-600 dark:text-amber-400 font-bold">★ {Number(n.rating_value).toFixed(2)}</span>
+                          )}
+                          {idx === 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                              Next at 12:00 AM IST
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 flex-wrap">
+                          <span>Proposed by <strong>{n.seller_name}</strong></span>
+                          {n.seller_count > 0 && <span>• {n.seller_count} sellers • {n.clicks_30d || 0} clicks (30d)</span>}
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                          <span className="text-[10px] text-slate-400">Voted by:</span>
+                          {(n.voters || []).length > 0 ? (
+                            (n.voters || []).map((v, vi) => (
+                              <span key={vi} className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px]">
+                                {v.voter_name}{v.vote_weight > 1 ? ` (+${v.vote_weight})` : ''}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-[10px] text-slate-400">None yet</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleVote(n.id)}
+                      className={`px-3.5 py-2 rounded-xl font-bold shrink-0 cursor-pointer transition-colors ${
+                        hasVoted
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:border-emerald-500 border border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {hasVoted ? `✓ Voted · ${n.votes_count || 1}` : `▲ Vote · ${n.votes_count || 0}`}
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </main>
+      )}
+
       {/* DASHBOARD CONTENT BODY */}
+      {dashboardView === 'analytics' && (
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
 
         {/* 1. TOP CORE DEMAND SIGNALS (KPI CARDS) */}
@@ -1154,228 +1386,8 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
 
         </div>
 
-        {/* 4. SCENT DISCOVERY OF THE DAY — 20-DAY PIPELINE & NON-ANON VOTING */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                Scent Discovery of the Day — 20-Day Pipeline &amp; Voting
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                Non-anonymous seller &amp; FragSeeker voting. Auto-seeds unclicked 4.0★+ scents stocked by the most sellers.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={sellerName}
-                onChange={(e) => handleSelectVoter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
-              >
-                <option value="">Select Seller Identity (Required)</option>
-                {VERIFIED_VOTERS.map(v => (
-                  <option key={v} value={v}>{v === 'FragSeeker' ? 'FragSeeker (Editorial +2)' : v}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={handleSeedPipeline}
-                disabled={seedingPipeline}
-                className="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-cyan-600 hover:opacity-90 text-white text-xs font-mono font-bold cursor-pointer disabled:opacity-40"
-              >
-                {seedingPipeline ? 'Seeding...' : 'Build 20-Day Pipeline'}
-              </button>
-            </div>
-          </div>
-
-          {discoveryTableMissing && (
-            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs font-mono text-amber-800 dark:text-amber-300">
-              Run <code>supabase_discovery_and_dashboard_rpc.sql</code> in Supabase SQL Editor to enable live discovery nominations.
-            </div>
-          )}
-
-          <form onSubmit={handleSubmitNomination} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
-            {/* Search & Pick 4.0★+ Fragrance */}
-            <div className="md:col-span-5 relative">
-              <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
-                1. Pick In-Stock 4.0★+ Fragrance
-              </label>
-              {selectedCandidate ? (
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/20 text-xs font-mono">
-                  <div className="min-w-0">
-                    <div className="font-bold text-slate-900 dark:text-white truncate">{selectedCandidate.name}</div>
-                    <div className="text-[10px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                      <span>{selectedCandidate.brand}</span>
-                      <span>•</span>
-                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                      <span>{selectedCandidate.rating_value}</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCandidate(null)}
-                    className="text-slate-400 hover:text-red-500 text-xs font-bold px-1.5"
-                  >
-                    Change
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <input
-                    type="text"
-                    value={nomQuery}
-                    onChange={(e) => setNomQuery(e.target.value)}
-                    placeholder="Search underrated perfume..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
-                  />
-                  {(nomCandidates.length > 0 || nomSearching) && (
-                    <div className="absolute left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-30 max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                      {nomSearching ? (
-                        <div className="p-2.5 text-xs font-mono text-slate-400">Searching 4.0★+ stock...</div>
-                      ) : (
-                        nomCandidates.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedCandidate(c);
-                              setNomCandidates([]);
-                            }}
-                            className="w-full text-left px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs font-mono"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 dark:text-white truncate">{c.name}</div>
-                              <div className="text-[10px] text-slate-500 truncate">{c.brand}</div>
-                            </div>
-                            <span className="shrink-0 text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
-                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                              {c.rating_value}
-                            </span>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* Seller Name Dropdown */}
-            <div className="md:col-span-4">
-              <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
-                2. Your Seller Name
-              </label>
-              <select
-                value={sellerName}
-                onChange={(e) => handleSelectVoter(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
-              >
-                <option value="">Select seller...</option>
-                {VERIFIED_VOTERS.map(v => (
-                  <option key={v} value={v}>{v}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Submit */}
-            <div className="md:col-span-3 md:pt-5">
-              <button
-                type="submit"
-                disabled={submittingNom || !selectedCandidate || !sellerName.trim()}
-                className="w-full px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{submittingNom ? 'Adding...' : 'Add to Pipeline'}</span>
-              </button>
-            </div>
-          </form>
-
-          {nomFeedback && (
-            <div className={`text-xs font-mono px-3 py-2 rounded-xl border ${
-              nomFeedback.type === 'success'
-                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-                : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
-            }`}>
-              {nomFeedback.text}
-            </div>
-          )}
-
-          {nominations.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-              <div className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 mb-2">
-                20-Day Pipeline &amp; Active Nominations ({nominations.length})
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {nominations.slice(0, 20).map((n) => {
-                  const hasVoted = (n.voters || []).some(v => v.voter_name?.toLowerCase() === sellerName?.toLowerCase());
-                  return (
-                    <div key={n.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-xs font-mono space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-slate-900 dark:text-white truncate">{n.fragrance_name}</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 ${
-                          n.status === 'approved'
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                            : n.status === 'rejected'
-                              ? 'bg-red-500/15 text-red-500'
-                              : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                        }`}>
-                          {n.status}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
-                        <span className="truncate">{n.brand || 'Underrated Pick'}</span>
-                        {n.rating_value && (
-                          <span className="shrink-0 font-bold text-amber-600 dark:text-amber-400">
-                            ★ {Number(n.rating_value).toFixed(2)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2 flex-wrap">
-                        <span>{n.discovery_date ? `📅 ${n.discovery_date} IST` : `by ${n.seller_name}`}</span>
-                        {n.seller_count > 0 && (
-                          <span>{n.seller_count} sellers • {n.clicks_30d || 0} clicks</span>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/50">
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                          {(n.voters || []).length > 0
-                            ? `Votes: ${(n.voters || []).map(v => v.voter_name).join(', ')}`
-                            : 'No votes yet'}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleVote(n.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${
-                            hasVoted
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500'
-                          }`}
-                        >
-                          {hasVoted ? `✓ Voted (${n.votes_count || 1})` : `▲ Vote (${n.votes_count || 0})`}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 5. RESTOCK RECOMMENDATION FOOTER FOR SELLERS */}
-        <div className="p-4 rounded-2xl border border-cyan-500/30 bg-gradient-to-r from-cyan-500/10 via-emerald-500/5 to-transparent flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-          <div className="flex items-center gap-2 text-cyan-900 dark:text-cyan-200">
-            <Sparkles className="w-4 h-4 text-cyan-500 shrink-0" />
-            <span>
-              <strong>Seller Insight:</strong> High card opens + high search-to-buy rate identifies fast-turnover inventory. Stocking items like <em>Hawas Ice</em>, <em>9 PM</em>, and <em>Liquid Brun</em> produces the quickest sales velocity.
-            </span>
-          </div>
-          <span className="text-slate-400 text-[11px]">
-            Real-time telemetry from FragSeeker shoppers
-          </span>
-        </div>
-
       </main>
+      )}
 
     </div>
   );
