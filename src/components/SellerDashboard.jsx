@@ -110,12 +110,12 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
   const handleSeedPipeline = async () => {
     setSeedingPipeline(true);
     setNomFeedback(null);
-    const res = await seedDiscoveryPipeline(200);
+    const res = await seedDiscoveryPipeline(300);
     setSeedingPipeline(false);
     if (res.ok) {
       setNomFeedback({
         type: 'success',
-        text: `200-Gem Pipeline updated: ${res.data?.seeded_candidates ?? 0} added (${res.data?.total_queue ?? 0} total in open leaderboard).`
+        text: `300-Gem Pipeline updated: ${res.data?.seeded_candidates ?? 0} added (${res.data?.total_queue ?? 0} total in open leaderboard).`
       });
       loadNominations();
     } else {
@@ -427,36 +427,48 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
       {/* SCENT DISCOVERY VOTING LEADERBOARD VIEW */}
       {dashboardView === 'discovery' && (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-          {/* 1. Single Identity Bar */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Tomorrow&apos;s Scent of the Day — Live Leaderboard
-              </h2>
-              <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                All votes are public. #1 on the leaderboard automatically goes live at 12:00 AM IST.
-              </p>
+          {/* 1. Single Identity Bar + Transparent Rules Label */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  Tomorrow&apos;s Scent of the Day — Community Voting Leaderboard
+                </h2>
+                <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                  All votes are public &amp; reversible. #1 on the leaderboard automatically goes live at 12:00 AM IST.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">Acting as:</span>
+                <select
+                  value={sellerName}
+                  onChange={(e) => handleSelectVoter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                >
+                  <option value="">Select Seller Identity...</option>
+                  {VERIFIED_VOTERS.map(v => (
+                    <option key={v} value={v}>{v === 'FragSeeker' ? 'FragSeeker (0.5 vote)' : v}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleSeedPipeline}
+                  disabled={seedingPipeline}
+                  className="px-3 py-2 rounded-xl bg-slate-900 dark:bg-cyan-600 hover:opacity-90 text-white text-xs font-mono font-bold cursor-pointer disabled:opacity-40"
+                >
+                  {seedingPipeline ? 'Seeding...' : 'Build 300 Pipeline'}
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-mono text-slate-500 dark:text-slate-400">Acting as:</span>
-              <select
-                value={sellerName}
-                onChange={(e) => handleSelectVoter(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
-              >
-                <option value="">Select Seller Identity...</option>
-                {VERIFIED_VOTERS.map(v => (
-                  <option key={v} value={v}>{v === 'FragSeeker' ? 'FragSeeker (0.5 vote)' : v}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={handleSeedPipeline}
-                disabled={seedingPipeline}
-                className="px-3 py-2 rounded-xl bg-slate-900 dark:bg-cyan-600 hover:opacity-90 text-white text-xs font-mono font-bold cursor-pointer disabled:opacity-40"
-              >
-                {seedingPipeline ? 'Seeding...' : 'Build 200 Pipeline'}
-              </button>
+
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] font-mono text-amber-900 dark:text-amber-200 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-bold text-amber-700 dark:text-amber-300">Rules:</span>
+              <span>• &gt; 4.0★ Fragrantica</span>
+              <span>• Under ₹4,500</span>
+              <span>• 3+ Sellers</span>
+              <span>• ≤ 10 clicks (30d) &amp; outside Top 50</span>
+              <span>• 200-day no-repeat</span>
+              <span>• FragSeeker = 0.5 vote, Seller = +1 vote (click again anytime to take your vote back)</span>
             </div>
           </div>
 
@@ -602,13 +614,14 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
                     <button
                       type="button"
                       onClick={() => handleVote(n.id)}
+                      title={hasVoted ? 'Click to take your vote back' : 'Click to vote'}
                       className={`px-3.5 py-2 rounded-xl font-bold shrink-0 cursor-pointer transition-colors ${
                         hasVoted
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:border-emerald-500 border border-slate-200 dark:border-slate-700'
                       }`}
                     >
-                      {hasVoted ? `✓ Voted · ${n.votes_count || 1}` : `▲ Vote · ${n.votes_count || 0}`}
+                      {hasVoted ? `✓ Voted · ${n.votes_count || 1} (Take Back)` : `▲ Vote · ${n.votes_count || 0}`}
                     </button>
                   </div>
                 );
