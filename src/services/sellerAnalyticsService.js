@@ -731,9 +731,17 @@ async function _legacyGetSellerDemandMetrics({
 export async function searchUnderratedCandidates(query = '') {
   if (!supabase || !query || query.trim().length < 3) return [];
   const q = query.trim();
+
+  // Prefer server-side RPC (< 1 KB egress, enforces >= 3 sellers)
+  const { data: rpcData, error: rpcErr } = await supabase.rpc('search_discovery_candidates', { p_query: q });
+  if (!rpcErr && Array.isArray(rpcData)) {
+    return rpcData;
+  }
+
   const { data, error } = await supabase
     .from('fragrances')
-    .select('id, name, brand, rating_value, in_seller_stock, has_decants')
+    .select('id, name, brand, rating_value, in_seller_stock, community_sellers')
+    .eq('in_seller_stock', true)
     .gte('rating_value', 4.0)
     .or(`name.ilike.%${q}%,brand.ilike.%${q}%`)
     .order('rating_value', { ascending: false })
@@ -743,7 +751,9 @@ export async function searchUnderratedCandidates(query = '') {
     console.error('[FragDashboard] searchUnderratedCandidates error:', error);
     return [];
   }
-  return (data || []).filter(f => f.in_seller_stock || f.has_decants).slice(0, 8);
+  return (data || [])
+    .filter(f => Array.isArray(f.community_sellers) && f.community_sellers.length >= 3)
+    .slice(0, 8);
 }
 
 /**
@@ -840,6 +850,9 @@ export async function submitDiscoveryNomination({ fragrance, sellerName, pitch =
   const autoPitch = pitch?.trim()
     || `Rated ${Number(fragrance.rating_value).toFixed(2)}★ on Fragrantica — community pick.`;
 
+  const sellerCount = fragrance.seller_count
+    || (Array.isArray(fragrance.community_sellers) ? fragrance.community_sellers.length : 3);
+
   const { data, error } = await supabase
     .from('daily_discoveries')
     .insert({
@@ -849,6 +862,7 @@ export async function submitDiscoveryNomination({ fragrance, sellerName, pitch =
       seller_name: sellerName.trim(),
       pitch: autoPitch,
       rating_value: fragrance.rating_value,
+      seller_count: sellerCount,
       status: 'pending',
       votes_count: 0
     })
