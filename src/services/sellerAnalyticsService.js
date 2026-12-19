@@ -779,7 +779,7 @@ export async function fetchSellerDiscoveryNominations() {
       .order('clicks_30d', { ascending: true })
       .order('seller_count', { ascending: false })
       .order('rating_value', { ascending: false })
-      .limit(40)
+      .limit(220)
   ]);
 
   if (todayRes.error && queueRes.error) {
@@ -828,7 +828,7 @@ export async function voteForDiscovery(discoveryId, voterName) {
 /**
  * Seed 20-day pipeline (unclicked 30d + most sellers + 4.0★+)
  */
-export async function seedDiscoveryPipeline(days = 20) {
+export async function seedDiscoveryPipeline(days = 200) {
   if (!supabase) return { ok: false, error: 'Supabase not configured' };
   const { data, error } = await supabase.rpc('seed_discovery_pipeline', { p_days: days });
   if (error) return { ok: false, error: error.message };

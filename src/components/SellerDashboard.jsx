@@ -110,12 +110,12 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
   const handleSeedPipeline = async () => {
     setSeedingPipeline(true);
     setNomFeedback(null);
-    const res = await seedDiscoveryPipeline(20);
+    const res = await seedDiscoveryPipeline(200);
     setSeedingPipeline(false);
     if (res.ok) {
       setNomFeedback({
         type: 'success',
-        text: `20-Day Pipeline updated: ${res.data?.seeded_days ?? 0} unclicked multi-seller gems queued (starting ${res.data?.start_date_ist || 'today'} IST).`
+        text: `200-Gem Pipeline updated: ${res.data?.seeded_candidates ?? 0} added (${res.data?.total_queue ?? 0} total in open leaderboard).`
       });
       loadNominations();
     } else {
@@ -446,7 +446,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
               >
                 <option value="">Select Seller Identity...</option>
                 {VERIFIED_VOTERS.map(v => (
-                  <option key={v} value={v}>{v === 'FragSeeker' ? 'FragSeeker (Editorial +2)' : v}</option>
+                  <option key={v} value={v}>{v === 'FragSeeker' ? 'FragSeeker (0.5 vote)' : v}</option>
                 ))}
               </select>
               <button
@@ -455,7 +455,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
                 disabled={seedingPipeline}
                 className="px-3 py-2 rounded-xl bg-slate-900 dark:bg-cyan-600 hover:opacity-90 text-white text-xs font-mono font-bold cursor-pointer disabled:opacity-40"
               >
-                {seedingPipeline ? 'Seeding...' : 'Seed Underrated Gems'}
+                {seedingPipeline ? 'Seeding...' : 'Build 200 Pipeline'}
               </button>
             </div>
           </div>
@@ -589,7 +589,7 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
                           {(n.voters || []).length > 0 ? (
                             (n.voters || []).map((v, vi) => (
                               <span key={vi} className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px]">
-                                {v.voter_name}{v.vote_weight > 1 ? ` (+${v.vote_weight})` : ''}
+                                {v.voter_name}{Number(v.vote_weight) !== 1 ? ` (+${v.vote_weight})` : ''}
                               </span>
                             ))
                           ) : (
