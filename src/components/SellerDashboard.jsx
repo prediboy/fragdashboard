@@ -27,8 +27,27 @@ import {
   getSellerDemandMetrics,
   searchUnderratedCandidates,
   fetchSellerDiscoveryNominations,
-  submitDiscoveryNomination
+  submitDiscoveryNomination,
+  voteForDiscovery,
+  seedDiscoveryPipeline
 } from '../services/sellerAnalyticsService.js';
+
+const VERIFIED_VOTERS = [
+  'FragSeeker',
+  'ScentVerse',
+  'Enigma Perfumes',
+  'Sovereign Scents',
+  'Aromatic Rabbit',
+  'FragFever',
+  'Second Theory',
+  'Apex Aroma',
+  'Whiff Culture',
+  'RP Decants',
+  'GRYV Scents',
+  'Well Scented',
+  'IRAM Perfume',
+  'Community Seller'
+];
 
 export default function SellerDashboard({ isDark, onToggleTheme }) {
   const [datePreset, setDatePreset] = useState(() => {
@@ -58,12 +77,49 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
   const [nomCandidates, setNomCandidates] = useState([]);
   const [nomSearching, setNomSearching] = useState(false);
   const [selectedCandidate, setSelectedCandidate] = useState(null);
-  const [sellerName, setSellerName] = useState('');
+  const [sellerName, setSellerName] = useState(() => {
+    try { return localStorage.getItem('fragdashboard_voter') || ''; } catch { return ''; }
+  });
   const [pitch, setPitch] = useState('');
   const [submittingNom, setSubmittingNom] = useState(false);
+  const [seedingPipeline, setSeedingPipeline] = useState(false);
   const [nomFeedback, setNomFeedback] = useState(null);
   const [nominations, setNominations] = useState([]);
   const [discoveryTableMissing, setDiscoveryTableMissing] = useState(false);
+
+  const handleSelectVoter = (val) => {
+    setSellerName(val);
+    try { localStorage.setItem('fragdashboard_voter', val); } catch {}
+  };
+
+  const handleVote = async (discoveryId) => {
+    if (!sellerName) {
+      setNomFeedback({ type: 'error', text: 'Select your verified Seller Identity first before voting (no anonymous votes).' });
+      return;
+    }
+    const res = await voteForDiscovery(discoveryId, sellerName);
+    if (res.ok) {
+      loadNominations();
+    } else {
+      setNomFeedback({ type: 'error', text: res.error || 'Could not record vote' });
+    }
+  };
+
+  const handleSeedPipeline = async () => {
+    setSeedingPipeline(true);
+    setNomFeedback(null);
+    const res = await seedDiscoveryPipeline(20);
+    setSeedingPipeline(false);
+    if (res.ok) {
+      setNomFeedback({
+        type: 'success',
+        text: `20-Day Pipeline updated: ${res.data?.seeded_days ?? 0} unclicked multi-seller gems queued (starting ${res.data?.start_date_ist || 'today'} IST).`
+      });
+      loadNominations();
+    } else {
+      setNomFeedback({ type: 'error', text: res.error || 'Run supabase_discovery_and_dashboard_rpc.sql first.' });
+    }
+  };
 
   const loadNominations = async () => {
     const res = await fetchSellerDiscoveryNominations();
@@ -1101,21 +1157,38 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
 
         </div>
 
-        {/* 4. SCENT DISCOVERY OF THE DAY — SELLER NOMINATION */}
+        {/* 4. SCENT DISCOVERY OF THE DAY — 20-DAY PIPELINE & NON-ANON VOTING */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-amber-500" />
-                Nominate Scent Discovery of the Day
+                Scent Discovery of the Day — 20-Day Pipeline &amp; Voting
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                Recommend a genuine underrated scent (4.0★+ Fragrantica &amp; in stock — no dead stock). Admin approves &amp; schedules daily.
+                Non-anonymous seller &amp; FragSeeker voting. Auto-seeds unclicked 4.0★+ scents stocked by the most sellers.
               </p>
             </div>
-            <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">
-              Quality Gate: 4.0★+ Only
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={sellerName}
+                onChange={(e) => handleSelectVoter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+              >
+                <option value="">Select Seller Identity (Required)</option>
+                {VERIFIED_VOTERS.map(v => (
+                  <option key={v} value={v}>{v === 'FragSeeker' ? 'FragSeeker (Editorial +2)' : v}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleSeedPipeline}
+                disabled={seedingPipeline}
+                className="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-cyan-600 hover:opacity-90 text-white text-xs font-mono font-bold cursor-pointer disabled:opacity-40"
+              >
+                {seedingPipeline ? 'Seeding...' : 'Build 20-Day Pipeline'}
+              </button>
+            </div>
           </div>
 
           {discoveryTableMissing && (
@@ -1245,30 +1318,53 @@ export default function SellerDashboard({ isDark, onToggleTheme }) {
           {nominations.length > 0 && (
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
               <div className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 mb-2">
-                Recent Nominations
+                20-Day Pipeline &amp; Active Nominations ({nominations.length})
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {nominations.slice(0, 6).map((n) => (
-                  <div key={n.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-xs font-mono space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900 dark:text-white truncate">{n.fragrance_name}</span>
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        n.status === 'approved'
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : n.status === 'rejected'
-                            ? 'bg-red-500/15 text-red-500'
-                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                      }`}>
-                        {n.status}
-                      </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {nominations.slice(0, 20).map((n) => {
+                  const hasVoted = (n.voters || []).some(v => v.voter_name?.toLowerCase() === sellerName?.toLowerCase());
+                  return (
+                    <div key={n.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-xs font-mono space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900 dark:text-white truncate">{n.fragrance_name}</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 ${
+                          n.status === 'approved'
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : n.status === 'rejected'
+                              ? 'bg-red-500/15 text-red-500'
+                              : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                        }`}>
+                          {n.status}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">“{n.pitch}”</div>
+                      <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2 flex-wrap">
+                        <span>{n.discovery_date ? `📅 ${n.discovery_date} IST` : `by ${n.seller_name}`}</span>
+                        {n.seller_count > 0 && (
+                          <span>{n.seller_count} sellers • {n.clicks_30d || 0} clicks</span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/50">
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {(n.voters || []).length > 0
+                            ? `Votes: ${(n.voters || []).map(v => v.voter_name).join(', ')}`
+                            : 'No votes yet'}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleVote(n.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${
+                            hasVoted
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500'
+                          }`}
+                        >
+                          {hasVoted ? `✓ Voted (${n.votes_count || 1})` : `▲ Vote (${n.votes_count || 0})`}
+                        </button>
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">“{n.pitch}”</div>
-                    <div className="text-[10px] text-slate-400 flex items-center justify-between">
-                      <span>by {n.seller_name}</span>
-                      {n.discovery_date && <span>📅 {n.discovery_date}</span>}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

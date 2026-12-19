@@ -747,20 +747,70 @@ export async function searchUnderratedCandidates(query = '') {
 }
 
 /**
- * Fetch recent Scent Discovery nominations
+ * Fetch Scent Discovery pipeline + non-anonymous votes
  */
 export async function fetchSellerDiscoveryNominations() {
   if (!supabase) return { rows: [], tableMissing: false };
+  const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const { data, error } = await supabase
     .from('daily_discoveries')
-    .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, created_at')
-    .order('created_at', { ascending: false })
-    .limit(15);
+    .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, votes_count, seller_count, clicks_30d, created_at')
+    .or(`discovery_date.gte.${todayIst},discovery_date.is.null`)
+    .order('discovery_date', { ascending: true, nullsFirst: false })
+    .order('votes_count', { ascending: false })
+    .limit(30);
 
   if (error) {
-    return { rows: [], tableMissing: true, error: error.message };
+    // Fallback if new columns (votes_count etc.) aren't migrated yet
+    const { data: basic, error: basicErr } = await supabase
+      .from('daily_discoveries')
+      .select('id, discovery_date, fragrance_id, fragrance_name, brand, seller_name, pitch, rating_value, status, created_at')
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (basicErr) return { rows: [], tableMissing: true, error: basicErr.message };
+    return { rows: basic || [], tableMissing: false };
   }
-  return { rows: data || [], tableMissing: false };
+
+  const ids = (data || []).map(r => r.id);
+  let votesByDisc = {};
+  if (ids.length > 0) {
+    const { data: votes } = await supabase
+      .from('discovery_votes')
+      .select('discovery_id, voter_name, vote_weight')
+      .in('discovery_id', ids);
+    for (const v of votes || []) {
+      if (!votesByDisc[v.discovery_id]) votesByDisc[v.discovery_id] = [];
+      votesByDisc[v.discovery_id].push(v);
+    }
+  }
+
+  return {
+    rows: (data || []).map(r => ({ ...r, voters: votesByDisc[r.id] || [] })),
+    tableMissing: false
+  };
+}
+
+/**
+ * Toggle non-anonymous seller / FragSeeker vote
+ */
+export async function voteForDiscovery(discoveryId, voterName) {
+  if (!supabase || !voterName?.trim()) return { ok: false, error: 'Select a verified seller identity first' };
+  const { data, error } = await supabase.rpc('vote_discovery', {
+    p_discovery_id: discoveryId,
+    p_voter_name: voterName.trim()
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data };
+}
+
+/**
+ * Seed 20-day pipeline (unclicked 30d + most sellers + 4.0★+)
+ */
+export async function seedDiscoveryPipeline(days = 20) {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  const { data, error } = await supabase.rpc('seed_discovery_pipeline', { p_days: days });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data };
 }
 
 /**
